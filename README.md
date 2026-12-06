@@ -1,37 +1,40 @@
-# Energy Intelligence — CSS 330
-**From raw data to a data story | ERCOT, Texas | 2024–2025**
+# Energy Intelligence | CSS 330
+**From raw data to a data story:** ERCOT electricity demand, wind and solar generation, and historical weather, 2024–2025.
 
-An academic analysis of electricity demand, weather, and wind/solar generation for grid planners and energy analysts.
+Audience: electricity grid planners and analysts. Academic exploratory project, not an operational forecasting or blackout warning system.
 
-## Reproduce the project
-1. Use Python 3.11+ (Python 3.12 recommended) and install `python -m pip install -r requirements.txt`.
-2. Put the original five CSV files in `raw_data.zip` at the repository root, beside `Energy_Intelligence.ipynb`. Keep original records unchanged.
-3. Open the notebook in Jupyter or VS Code and run all cells in order. The notebook contains all analytical code, including validation, and regenerates `energy_notebook_output/`.
-4. Compare generated results with the included output snapshots after uploading them. The expected validation counts refer to the original team-supplied archive; later source revisions may change results.
+## Reproduce the analysis
+1. Clone this repository or download it as a ZIP. Keep the original `raw_data.zip` unchanged; put it beside `Energy_Intelligence_Final.ipynb`. The exact original archive is included in the separate complete submission package; it is excluded from Git history by `.gitignore`. If your instructor needs the identical archive, provide it separately or use approved large-file storage. See [DATA_SOURCES.md](DATA_SOURCES.md) for the acquisition instructions and checksums. Later source revisions can change the results.
+2. Use Python 3.11+ (3.12 recommended) in a fresh virtual environment. Install `python -m pip install -r requirements.txt`.
+3. Open `Energy_Intelligence_Final.ipynb` in Jupyter or VS Code, select the Python kernel and run all cells in order. All analytical and validation code is contained in the notebook; no separate Python scripts are required. It reads the raw ZIP and generates `energy_notebook_output/data/`, `energy_notebook_output/outputs/` and `energy_notebook_output/charts/`. The complete submission package also includes snapshots in its root `data/`, `outputs/` and `charts/` directories. Running the notebook regenerates these outputs in `energy_notebook_output/`.
+4. The separate Power BI report uses `data/tableau_hourly.csv` (legacy name) and `outputs/forecast_metrics.csv`; optional `data/forecast_test.csv` supports model selection. Compare its results against `outputs/power_bi_kpi_reference.csv`. The supplied native report in the separate submission package is `dashboard/Energy_Intelligence_Final.pbix`. Its three page definitions were inspected; live interactions and rendering have not been independently tested. Open in Power BI Desktop and, if refresh paths need updating, point them to the corresponding local CSV files without changing their contents.
 
-## Original data
-- EIA-930, U.S. Energy Information Administration: [download portal](https://www.eia.gov/electricity/gridmonitor/), [documentation](https://www.eia.gov/electricity/930-content/about.html), [reuse policy](https://www.eia.gov/about/copyrights_reuse.php). Four six-month balance CSVs, Jan–Jun and Jul–Dec of 2024 and 2025. Use original reported ERCO balancing-authority measurements, not adjusted or imputed columns.
-- Iowa Environmental Mesonet (Iowa State University): [Texas ASOS download portal](https://mesonet.agron.iastate.edu/request/download.phtml?network=TX_ASOS), [disclaimer](https://mesonet.agron.iastate.edu/disclaimer.php). Select DAL and IAH, all variables, Jan 1 2024 to Jan 1 2026 (exclusive), UTC, comma delimited, latitude/longitude and elevation, missing marker M, trace marker T, routine and special reports. Save as `weather2024_2025.csv`. Historical observations have limited initial quality control.
-- See [DATA_SOURCES.md](DATA_SOURCES.md) for exact acquisition links and original file hashes. No unauthorized scraping or individual customer data is required.
+## Sources and licensing
+- U.S. Energy Information Administration, EIA-930 Hourly Electric Grid Monitor: https://www.eia.gov/electricity/gridmonitor/ ; documentation: https://www.eia.gov/electricity/930-content/about.html ; reuse: https://www.eia.gov/about/copyrights_reuse.php (U.S. government data public domain; attribute EIA). The four original six-month balance CSVs are used; select ERCO and unadjusted columns. The published flat files also contain separate imputed and adjusted fields; these are not used as targets.
+- Iowa Environmental Mesonet (Iowa State University), ASOS/AWOS/METAR historical archive: https://mesonet.agron.iastate.edu/request/download.phtml?network=TX_ASOS ; usage: https://mesonet.agron.iastate.edu/disclaimer.php (public-domain materials; attribution appreciated). User-supplied CSV has DAL and IAH observations, UTC, 2024-01-01 to 2025-12-31. IEM applies some initial QC; `M` may mean missing or removed by QC. It is not untouched sensor data. No personal data or unauthorized scraping.
+- Download dates: team-supplied archive on 5 Dec 2026; exact remote retrieval time not independently verified. File hashes and row counts: [DATA_SOURCES.md](DATA_SOURCES.md) and generated `energy_notebook_output/outputs/file_inventory.csv`. Source statements and observed issues are distinguished.
 
-## Workflow
-Audit original files → filter ERCOT → harmonize generation schemas → standardize UTC hourly intervals → clean and aggregate weather → merge → engineer features → statistical analysis → chronological 24-hour-ahead forecasting → validation and Tableau export.
+## Workflow and decisions
+- Read 1,067,976 original EIA rows, filter ERCO (17,544). Preserve original observations rather than replacing target with EIA-adjusted or imputed fields. Audit all selected ERCOT columns and weather columns. Four electricity files have 44/65/65/65 columns. Map old Solar/Wind to the sum of the new categories; integrated-battery wind/solar columns are wholly blank for ERCOT in supplied new-format files, so only reported components contribute. Do not infer zeros for all-missing generation. Do not classify ambiguous hydro/storage as renewables; use wind + solar only.
+- EIA records hourly average MW at end of hour. Subtract one hour to obtain UTC interval start. Weather `valid` is UTC; floor to hour, average measurements within each station-hour, then average two stations equally when both are present. Use America/Chicago local time only for calendar/grouping; UTC key avoids duplicate local DST hours. Preserve 17,544 slots from local Jan 1 2024 to Jan 1 2026. Weather has 6 UTC hours outside electricity coverage; 18 electricity hours lack at least one station. No forward/backfill of target or weather.
+- `M` is missing; `T` trace precipitation is flagged and interpreted as near zero only in the working weather table. Precipitation not aggregated or used in model because overlapping one-hour reports cannot safely be summed. Convert F to C, knots to km/h; screen broad physical ranges. Negative/zero checks apply only where appropriate; no blanket removal of signed interchange/storage. No exact duplicates, no UTC key duplicates. Preserve 48 missing ERCOT demand hours (Dec 4–5 2025 local dates). One balance residual >100 MW flagged, not silently removed; 100 MW is an audit threshold, not a regulatory standard. No evidence to delete genuine peaks.
+- `net_load_mw = demand - wind - solar`, an analytical proxy, not reserve margin. Wind+solar share = sum of wind+solar / sum of generation for period; hourly shares only for positive denominator. Convert hourly average MW to GWh via MW × 1 hour / 1000 when summing energy. All yearly comparisons are based on available observations, not imputed full-year totals.
+- Statistics: summaries, hourly and seasonal groups, weekday-hour pivot, Pearson correlations, temperature bins and Spearman correlation, paired weekly difference (weekday vs weekend daily means). Paired t and week-bootstrap CI are approximate, since neighboring weeks may be correlated. No causation claim. Two airport stations are a spatial proxy, not the entire grid.
+- Forecast: retrospective rolling-origin 24-hour-ahead predictions. For target interval starting at t, issue at t-24h, use demand at t-48/t-168, rolling 24h average ending t-26, lagged temperature t-48, and known calendar. No future observed weather or generation. Training data cutoff is at least 26h before validation/test starts. Jan–Sep 2024 train (6,382 eligible), Oct–Dec 2024 validation (2,209), refit pre-2025 with purge (8,591), 2025 test (8,603). Equal complete-case sample for all models. Five fixed candidates: weekly naive, Ridge with/without weather, histogram gradient boosting with/without weather. Validation MAE chooses Ridge with weather, not test. Retrospective data may have later revisions; actual data availability and weather forecasts not verified. Operator forecast retained in data, not compared as a fair operational benchmark because issue times are unverified. No tuning on test. See `forecast_metrics.csv` for MAE/RMSE/MAPE/peak MAE and relative skill; weekly bootstrap approximate uncertainty. Model not deployed.
+- Exploratory original indicator: demand ≥ 2024 90th percentile and wind+solar ≤ 2024 25th percentile. Freeze thresholds for 2025, vary quantiles in sensitivity analysis. This is a high-demand/low-wind-solar coincidence indicator, not blackout risk. No reserve or outage data.
 
-## Results from the executed notebook
-| Metric | Result |
-|---|---:|
-| Original records | 1,108,489 |
-| Final hourly intervals | 17,544 |
-| Missing original demand hours | 48 |
-| Selected Ridge model test MAE | 3.217 GW |
-| Weekly naive baseline test MAE | 4.764 GW |
-| MAE reduction vs baseline | 32.47% |
-| Automated validation | 13/13 passed |
+## Output map (generated outputs and separate submission package)
+- `data/energy_hourly.csv`: full cleaned data, engineered features, quality flags, UTC/local keys.
+- `data/tableau_hourly.csv`: single hourly dashboard source with test predictions and errors; no join needed.
+- `data/forecast_test.csv`: held-out predictions for each model.
+- `outputs/`: file inventory and SHA-256 hashes, field missingness, schema map, missing hours, coverage, statistical tables, forecast metrics, sensitivity, validation logs.
+- `charts/`: six actual charts.
+- `outputs/interpretation_diagnostics.json`: four-week moving-block bootstrap sensitivity and weekly lag-1 correlation.
+- `outputs/power_bi_kpi_reference.csv`: dashboard reconciliation targets.
+- `dashboard/`: native Power BI report.
+- `report/`: final five-page PDF and editable Word document.
+- `presentation/`: revised 14-slide presentation in editable PowerPoint and PDF formats.
+- `assignment_reference/`: original guideline and three rubric screenshots (for checking requirements, not student-authored deliverables).
 
-The model was chosen on 2024 validation data and evaluated on 2025. The more complex boosting models did not outperform Ridge. Lagged weather did not consistently improve the held-out forecast, and the selected model was worse than the baseline during peak demand periods. The custom high-demand/low-wind-solar indicator is exploratory, not a blackout risk prediction. Two airport stations are only a regional weather proxy.
-
-## Repository layout
-The planned submission includes the single notebook, requirements, source documentation, processed CSV snapshots in `data/`, analytical tables in `outputs/`, six charts in `charts/`, report and slides, and Tableau construction notes. The notebook is the source of truth; no standalone analytical Python scripts are needed.
-
-## Status
-The Python analysis was executed on the supplied files. This repository is being initialized; the notebook and generated artifacts still need to be uploaded. The native Tableau dashboard is not yet built or validated. Report and slides are drafts until the dashboard and team information are finalized. Each team member should independently reproduce the results and understand the methods before the defence.
+## Final submission status
+The revised notebook was executed against the original archive; all 13 original checks and the additional forecast reconciliation assertions passed. All three data CSVs and forecast_metrics.csv match the prior project snapshots byte-for-byte. The final report and revised presentation are included in the separate complete submission package. Add the team members’ names/IDs where needed and regenerate the corresponding PDFs after editing. The presentation uses a clearly labeled schematic Power BI overview rather than genuine screenshots; replace it with authentic screenshots if available. Verify the native report in Power BI Desktop before submission. This repository publishes the final single-notebook source and documentation; saved cell outputs are cleared to keep the notebook compact. Run all cells to regenerate results. The raw archive, dashboard, report and slides are provided separately in the complete submission package. This package does not claim a grade or successful Moodle submission.
